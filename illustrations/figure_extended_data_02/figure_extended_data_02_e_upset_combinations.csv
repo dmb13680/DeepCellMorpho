@@ -1,0 +1,2 @@
+set,count,targets
+"(True, True, True, True, True, True, True)",2,"['mAP', 'compoundNumber']"
