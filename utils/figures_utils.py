@@ -5,60 +5,115 @@
 import os
 os.environ['OPENBLAS_NUM_THREADS'] = '1'
 
-import torch
-import glob,os,sys,argparse
-import pickle
-from pathlib import Path
-import numpy as np
-import math
-import scipy
-import seaborn as sns
-import colorcet as cc 
-import pandas as pd
+# =============================================================================
+# Standard library
+# =============================================================================
+import os
+import sys
+import glob
 import json
+import math
+import pickle
+import random
+import argparse
+import warnings
+import ast
+import re
+import importlib
+from pathlib import Path
 from itertools import product, chain
+from math import pi
+
+# =============================================================================
+# Numerical / scientific computing
+# =============================================================================
+import numpy as np
+import pandas as pd
+import scipy
+from scipy.stats import (
+    ttest_ind,
+    median_abs_deviation,
+)
+from scipy.ndimage import zoom
+from scipy.linalg import eigh
+
+# =============================================================================
+# Machine Learning
+# =============================================================================
+from sklearn.manifold import TSNE
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.neighbors import KNeighborsClassifier
+
+from sklearn.metrics import (
+    silhouette_score,
+    silhouette_samples,
+    average_precision_score,
+    accuracy_score,
+    confusion_matrix,
+    ConfusionMatrixDisplay,
+)
+
 from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.metrics import silhouette_score, silhouette_samples, average_precision_score, accuracy_score, confusion_matrix, ConfusionMatrixDisplay
+
+# =============================================================================
+# Deep Learning
+# =============================================================================
+import torch
+from torchvision import transforms
+
+# =============================================================================
+# Plotting / Visualization
+# =============================================================================
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
+from matplotlib.colors import ListedColormap, BoundaryNorm
+from matplotlib.ticker import MultipleLocator
+import matplotlib.patches as mpatches
+
+import seaborn as sns
+import colorcet as cc
 import plotly.express as px
-from math import pi
-from scipy.stats import ttest_ind
-import warnings
-from natsort import natsorted
 from upsetplot import UpSet
 from venny4py.venny4py import venny4py
-from rdkit import Chem
-from rdkit.Chem import Draw
-from skimage import io
-import ast
-from PIL import Image
-from skimage.io import imread
-import random
-from sklearn.manifold import TSNE
-from torchvision import transforms
-from rdkit import Chem
-from rdkit.Chem import Draw
-from sklearn.decomposition import PCA
-from sklearn.preprocessing import MinMaxScaler
-from scipy.ndimage import zoom
-from scipy.linalg import eigh
-from scipy.stats import median_abs_deviation
-#from scipy.stats import median_absolute_deviation
-from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.neighbors import KNeighborsClassifier
-from matplotlib.colors import ListedColormap, BoundaryNorm
-import matplotlib.patches as mpatches
-from matplotlib.ticker import MultipleLocator
 
+# =============================================================================
+# Imaging
+# =============================================================================
+from PIL import Image
+
+from skimage import io
+from skimage.io import imread
+
+# =============================================================================
+# Chemistry
+# =============================================================================
+from rdkit import Chem
+from rdkit.Chem import Draw
+
+# =============================================================================
+# Miscellaneous packages
+# =============================================================================
+from natsort import natsorted
+
+# =============================================================================
+# Local imports
+# =============================================================================
 import deepcellmorpho.utils.tables_utils as tables_utils
-import importlib
+
 importlib.reload(tables_utils)
 from deepcellmorpho.utils.tables_utils import *
 
-
-warnings.filterwarnings("ignore", category=UserWarning, module='matplotlib.font_manager')
+# =============================================================================
+# Warnings
+# =============================================================================
+warnings.filterwarnings(
+    "ignore",
+    category=UserWarning,
+    module="matplotlib.font_manager"
+)
 
 
 ################################################################################
@@ -3137,9 +3192,206 @@ def plot_cell_prof_vs_ssl_jumpcp(df_path='merged_ablation_post_processing_result
     os.makedirs("illustrations/figure_S01/", exist_ok=True)
     plt.savefig(f"illustrations/figure_S01/ablation_cell_profiler_vs_ssl_xx_{xx}_yy_{yy}.png", dpi=400, transparent=True)
     plt.show()
-    
+
 ################################################################################
 # Figure S03.                                                                  #
+################################################################################
+
+    
+def natural_sort_key(s):
+    """ Sort strings in a natural/alphanumeric way """
+    return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
+
+def generate_large_palette(num_colors):
+    """ Generate a large palette with distinct colors and shuffle them """
+    cmap = plt.get_cmap('tab20b')  # You can choose other colormaps like 'tab20', 'tab20c', etc.
+    colors = cmap(np.linspace(0, 1, num_colors))
+    np.random.shuffle(colors)  # Shuffle the colors
+    return colors
+
+def Visualize_tSNE_moa_cross_harm(df_tSNE, meta_2='', legend_2=True, s=50, fig_size=(5, 5), fig_name='tsne_plot'):
+    '''
+    This function provides a scatter plot.
+    Takes a data frame that has both meta_data and precomputed tSNE features.
+    meta_2 is the column name to color the tSNE map accordingly.
+    '''
+    # Set global font to Helvetica
+    # plt.rcParams['font.family'] = 'Helvetica'
+
+    # Create the scatter plot with legend enabled to extract handles and labels
+    fig, ax = plt.subplots(figsize=fig_size)
+
+    # Get the Seaborn "pastel" palette
+    pastel_palette = sns.color_palette("pastel")
+    
+    # Define a custom palette based on the unique values in meta_2
+    unique_values = df_tSNE[meta_2].unique()
+    Palette_2 = sns.color_palette([
+        pastel_palette[1], 
+        pastel_palette[2], 
+        pastel_palette[3], 
+        pastel_palette[4], 
+        pastel_palette[5], 
+        pastel_palette[6], 
+        pastel_palette[7],
+        '#f4c2c2', # Pastel Pink (custom)
+        '#b5c58f', # Custom pastel olive color
+        pastel_palette[8],
+        pastel_palette[9],
+        '#a1c9f4', # Pastel Blue (custom)
+        '#ffdac1' # Pastel Coral (custom)
+    ][:len(unique_values)])  # Ensure the palette has the same length as the unique values
+
+    scatter = sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend='full', palette=Palette_2, s=s, ax=ax)
+    
+    # Extract the legend handles and labels
+    handles, labels = ax.get_legend_handles_labels()
+    plt.close(fig)  # Close the figure to avoid displaying it
+
+    # Sort the handles and labels in alphabetical order
+    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: x[0])
+    labels, handles = zip(*sorted_handles_labels)
+
+    # Create the scatter plot without the legend
+    fig, ax = plt.subplots(figsize=fig_size)
+    
+    sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend=False, palette=Palette_2, s=s, ax=ax, zorder=2)
+    
+    # Remove axis names
+    ax.set_xlabel('')
+    ax.set_ylabel('')
+    
+    # Remove axis and frame
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    ax.spines['left'].set_visible(False)
+    ax.spines['bottom'].set_visible(False)
+    
+    # Ensure the axis limits are symmetric around zero and add margin
+    x_min, x_max = df_tSNE['tSNE1'].min(), df_tSNE['tSNE1'].max()
+    y_min, y_max = df_tSNE['tSNE2'].min(), df_tSNE['tSNE2'].max()
+    max_range = max(abs(x_min), abs(x_max), abs(y_min), abs(y_max))
+    margin = 0.05 * max_range  # Add 5% margin
+    ax.set_xlim(-max_range - margin, max_range + margin)
+    ax.set_ylim(-max_range - margin, max_range + margin)
+    
+    # Save the scatter plot
+    plt.tight_layout()
+    os.makedirs('illustrations/figure_S03', exist_ok=True)
+    plt.savefig(f"illustrations/figure_S03/{fig_name}.png", dpi=300, transparent=True)
+    plt.show()
+    
+  
+     # Convert labels to strings for sorting
+    labels = [str(label) for label in labels]
+    # Sort the handles and labels in natural/alphanumeric order
+    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: natural_sort_key(x[0]))
+    labels, handles = zip(*sorted_handles_labels)
+    
+    # Create a separate figure for the legend
+    if legend_2:
+        # Create a new figure for the legend
+        fig_legend, ax_legend = plt.subplots(figsize=(10, 10))
+        legend = ax_legend.legend(handles=handles, labels=labels, loc='center', markerscale=5, frameon=False, prop={'weight': 'bold'})
+        ax_legend.axis('off')
+
+        # Set Helvetica font for the legend
+        # for text in legend.get_texts():
+        #     text.set_fontname('Helvetica')
+
+        # Save the legend
+        plt.tight_layout()
+        
+        fig_legend.savefig("illustrations/figure_S03/legend.png", dpi=300, transparent=True)
+        plt.show()
+
+
+def Visualize_tSNE2_moa_cross_harm(df_tSNE, meta_2='', legend_2=True, s=50, fig_size=(5, 5), fig_name='tsne_plot'):
+    '''
+    This function provides a scatter plot.
+    Takes a data frame that has both meta_data and precomputed tSNE features.
+    meta_2 is the column name to color the tSNE map accordingly.
+    '''
+    # Set global font to Helvetica
+    # plt.rcParams['font.family'] = 'Helvetica'
+
+    # Create the scatter plot with legend enabled to extract handles and labels
+    fig, ax = plt.subplots(figsize=fig_size)
+
+    # Define a custom palette based on the unique values in meta_2
+    unique_values = df_tSNE[meta_2].unique()
+    num_unique_values = len(unique_values)
+    Palette_2 = generate_large_palette(num_unique_values)
+
+    scatter = sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend='full', palette=Palette_2, s=s, ax=ax)
+    
+    # Extract the legend handles and labels
+    handles, labels = ax.get_legend_handles_labels()
+    plt.close(fig)  # Close the figure to avoid displaying it
+
+    # Sort the handles and labels in alphabetical order
+    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: x[0])
+    labels, handles = zip(*sorted_handles_labels)
+
+    # Create the scatter plot without the legend
+    fig, ax = plt.subplots(figsize=fig_size)
+    
+    sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend=False, palette=Palette_2, s=s, ax=ax, zorder=2)
+    
+    # Remove axis names
+    ax.set_xlabel('')
+    ax.set_ylabel('')
+    
+    # Remove axis and frame
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    ax.spines['left'].set_visible(False)
+    ax.spines['bottom'].set_visible(False)
+    
+    # Ensure the axis limits are symmetric around zero and add margin
+    x_min, x_max = df_tSNE['tSNE1'].min(), df_tSNE['tSNE1'].max()
+    y_min, y_max = df_tSNE['tSNE2'].min(), df_tSNE['tSNE2'].max()
+    max_range = max(abs(x_min), abs(x_max), abs(y_min), abs(y_max))
+    margin = 0.05 * max_range  # Add 5% margin
+    ax.set_xlim(-max_range - margin, max_range + margin)
+    ax.set_ylim(-max_range - margin, max_range + margin)
+    
+    
+    # Save the scatter plot
+    plt.tight_layout()
+    os.makedirs('illustrations/figure_S03/', exist_ok=True)
+    plt.savefig(f"illustrations/figure_S03/{fig_name}.png", dpi=300, transparent=True)
+    plt.show()
+    
+    # Convert labels to strings for sorting
+    labels = [str(label) for label in labels]
+    # Sort the handles and labels in natural/alphanumeric order
+    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: natural_sort_key(x[0]))
+    labels, handles = zip(*sorted_handles_labels)
+    
+    # Create a separate figure for the legend
+    if legend_2:
+        # Create a new figure for the legend
+        fig_legend, ax_legend = plt.subplots(figsize=(50, 50))
+        legend = ax_legend.legend(handles=handles, labels=labels, loc='center', markerscale=5, frameon=False, prop={'weight': 'bold'})
+        ax_legend.axis('off')
+
+        # Set Helvetica font for the legend
+        # for text in legend.get_texts():
+        #     text.set_fontname('Helvetica')
+
+        # Save the legend
+        plt.tight_layout()
+        fig_legend.savefig("illustrations/figure_S03/legend.png", dpi=300, transparent=True)
+        plt.show()
+        
+        
+################################################################################
+# Figure S05.                                                                  #
 ################################################################################
 
 # Function to find overlap and differences
@@ -3286,14 +3538,14 @@ def plot_dinos_against_rest(df, df_melted):
         )
 
 
-    os.makedirs('illustrations/figure_S03/', exist_ok=True)
-    plt.savefig('illustrations/figure_S03/comparison_box_plot.png', dpi=400, transparent=True)
+    os.makedirs('illustrations/figure_S05/', exist_ok=True)
+    plt.savefig('illustrations/figure_S05/comparison_box_plot.png', dpi=400, transparent=True)
     plt.show()
 
     
     
 ################################################################################
-# Figure S04.                                                                  #
+# Figure S06.                                                                  #
 ################################################################################
 
 def create_and_save_bars_plots_poscon(plot_data, methods, control_types, totals, show_legend=True):
@@ -3349,7 +3601,7 @@ def create_and_save_bars_plots_poscon(plot_data, methods, control_types, totals,
     plt.tight_layout()
 
     # Save the figure
-    plt.savefig(f'illustrations/figure_S04/control_counts_mAP_0_75_average_leg_{show_legend}.svg', bbox_inches='tight', transparent=True)
+    plt.savefig(f'illustrations/figure_S06/control_counts_mAP_0_75_average_leg_{show_legend}.svg', bbox_inches='tight', transparent=True)
     plt.show()
 
     
@@ -3457,12 +3709,127 @@ def create_and_save_violin_plots_poscon(plot_data, methods, control_types, total
 
     # Adjust layout and save the figure
     plt.tight_layout()
-    os.makedirs('illustrations/figure_S04/', exist_ok=True)
-    plt.savefig(f'illustrations/figure_S04/mAP_violin_plots_combined_0_75.png', bbox_inches='tight', transparent=True, dpi=300)
+    os.makedirs('illustrations/figure_S06/', exist_ok=True)
+    plt.savefig(f'illustrations/figure_S06/mAP_violin_plots_combined_0_75.png', bbox_inches='tight', transparent=True, dpi=300)
     plt.show()
 
+
+
+    
 ################################################################################
-# Figure S06.                                                                  #
+# Figure S07.                                                                  #
+################################################################################
+
+
+def bar_plots_src8(mAP_results, thresholds, ssl_methods, CP_Col, save_path='illustrations/figure_S07/part_b_bar_chart_distinction_methods_source8.png'):
+    """
+    Plots the distinction between SSL-specific and ACP-specific targets for different methods at various thresholds.
+
+    Parameters:
+    - mAP_results: Dictionary containing DataFrames for each threshold.
+    - thresholds: List of threshold values.
+    - ssl_methods: List of SSL methods (e.g. ['Method1', 'Method2']).
+    - CP_Col: Column name for the ACP targets.
+    - save_path: Path to save the figure.
+    """
+    
+    plt.rcParams.update({
+    'font.weight': 'bold',
+    'font.size': 14,  # Increase the font size
+    'axes.labelweight': 'bold',
+    'axes.titlesize': 16,
+    'axes.titleweight': 'bold',
+    'xtick.labelsize': 16,
+    'ytick.labelsize': 16,
+    })
+    
+    # Initialize dictionaries to store data for all thresholds and methods
+    common_bars = {method: [] for method in ssl_methods}
+    distinct_col1_bars = {method: [] for method in ssl_methods}
+    distinct_col2_bars = {method: [] for method in ssl_methods}
+
+    for thr in thresholds:
+        df = mAP_results[thr]
+        for method in ssl_methods:
+            # Calculate the overlap and distinction
+            set_col1 = set(df[df.Metadata_method == method].Targets.values)
+            set_col2 = set(df[df.Metadata_method == CP_Col].Targets.values)
+            common_values = set_col1.intersection(set_col2)
+            distinct_col1 = set_col1 - set_col2  # SSL-Specific
+            distinct_col2 = set_col2 - set_col1  # ACP-Specific
+            
+            # Calculate lengths
+            len_common = len(common_values)
+            len_distinct_col1 = len(distinct_col1)
+            len_distinct_col2 = len(distinct_col2)
+            
+            # Append data to lists
+            common_bars[method].append(len_common)
+            distinct_col1_bars[method].append(len_distinct_col1)
+            distinct_col2_bars[method].append(len_distinct_col2)
+
+    # Create subplots for each SSL method in a single row
+    fig, axes = plt.subplots(1, len(ssl_methods), figsize=(14, 2), sharey=True)
+
+    # Define the width of each bar and the positions
+    bar_width = 0.7
+    index = np.arange(len(thresholds))
+
+    # Determine the maximum value for the y-axis to ensure all subplots share the same scale
+    max_value = max([max(common_bars[method]) + max(distinct_col1_bars[method]) + max(distinct_col2_bars[method]) for method in ssl_methods])
+
+    for i, method in enumerate(ssl_methods):
+        ax = axes[i]  # Get the specific subplot for this method
+        
+        # Positions for this method's bars
+        pos = index
+        
+        # Plot the stacked bars for this method
+        ax.bar(pos, common_bars[method], bar_width, label='Common', color='#ff9999')
+        ax.bar(pos, distinct_col2_bars[method], bar_width, bottom=common_bars[method], label='ACP-Specific', color='#99ff99')
+        ax.bar(pos, distinct_col1_bars[method], bar_width, bottom=[i+j for i,j in zip(common_bars[method], distinct_col2_bars[method])], label='SSL-Specific', color='#66b3ff')
+        
+        # Set the x-axis labels and positions
+        ax.set_xticks(index)
+        ax.set_xticklabels([f'{thr:.2f}' for thr in thresholds])
+        
+        # Remove y-axis ticks for all subplots except the first one
+        if i > 0:
+            ax.tick_params(axis='y', which='both', left=False, right=False, labelleft=False)
+        
+        # Remove the legend
+        ax.legend().set_visible(False)
+        
+        # Remove the frame
+        ax.spines['top'].set_visible(False)
+        ax.spines['right'].set_visible(False)
+        ax.spines['left'].set_visible(False)
+        ax.spines['bottom'].set_visible(True)
+        
+        # Set the y-axis limits to be the same for all subplots
+        ax.set_ylim(0, max_value)
+        
+        ax.grid(False)
+        
+        # Set the title for each subplot
+        # ax.set_title(method)
+
+    # Rotate x-axis labels for better readability
+    for ax in axes:
+        plt.sca(ax)
+        plt.xticks(rotation=0)
+
+    # Increase the space between subplots
+    plt.tight_layout(pad=0.0, w_pad=2.0)
+
+    # Save the figure with a transparent background
+    plt.savefig(save_path, transparent=True)
+
+    plt.show()
+    
+
+################################################################################
+# Figure S09.                                                                  #
 ################################################################################
 
 def plot_chart_dinov2_ablation(mAP_path, methods, mAP_thresholds, compound_pair, save_path='illustration/mAP_violin_plots.png', type_of_plot='violin',show_legend=False):
@@ -3597,314 +3964,7 @@ def plot_chart_dinov2_ablation(mAP_path, methods, mAP_thresholds, compound_pair,
     plt.savefig(save_path, bbox_inches='tight', transparent=True, dpi=300)
     plt.show()
 
-    
-################################################################################
-# Figure S07.                                                                  #
-################################################################################
 
-
-def bar_plots_src8(mAP_results, thresholds, ssl_methods, CP_Col, save_path='illustrations/figure_S07/part_b_bar_chart_distinction_methods_source8.png'):
-    """
-    Plots the distinction between SSL-specific and ACP-specific targets for different methods at various thresholds.
-
-    Parameters:
-    - mAP_results: Dictionary containing DataFrames for each threshold.
-    - thresholds: List of threshold values.
-    - ssl_methods: List of SSL methods (e.g. ['Method1', 'Method2']).
-    - CP_Col: Column name for the ACP targets.
-    - save_path: Path to save the figure.
-    """
-    
-    plt.rcParams.update({
-    'font.weight': 'bold',
-    'font.size': 14,  # Increase the font size
-    'axes.labelweight': 'bold',
-    'axes.titlesize': 16,
-    'axes.titleweight': 'bold',
-    'xtick.labelsize': 16,
-    'ytick.labelsize': 16,
-    })
-    
-    # Initialize dictionaries to store data for all thresholds and methods
-    common_bars = {method: [] for method in ssl_methods}
-    distinct_col1_bars = {method: [] for method in ssl_methods}
-    distinct_col2_bars = {method: [] for method in ssl_methods}
-
-    for thr in thresholds:
-        df = mAP_results[thr]
-        for method in ssl_methods:
-            # Calculate the overlap and distinction
-            set_col1 = set(df[df.Metadata_method == method].Targets.values)
-            set_col2 = set(df[df.Metadata_method == CP_Col].Targets.values)
-            common_values = set_col1.intersection(set_col2)
-            distinct_col1 = set_col1 - set_col2  # SSL-Specific
-            distinct_col2 = set_col2 - set_col1  # ACP-Specific
-            
-            # Calculate lengths
-            len_common = len(common_values)
-            len_distinct_col1 = len(distinct_col1)
-            len_distinct_col2 = len(distinct_col2)
-            
-            # Append data to lists
-            common_bars[method].append(len_common)
-            distinct_col1_bars[method].append(len_distinct_col1)
-            distinct_col2_bars[method].append(len_distinct_col2)
-
-    # Create subplots for each SSL method in a single row
-    fig, axes = plt.subplots(1, len(ssl_methods), figsize=(14, 2), sharey=True)
-
-    # Define the width of each bar and the positions
-    bar_width = 0.7
-    index = np.arange(len(thresholds))
-
-    # Determine the maximum value for the y-axis to ensure all subplots share the same scale
-    max_value = max([max(common_bars[method]) + max(distinct_col1_bars[method]) + max(distinct_col2_bars[method]) for method in ssl_methods])
-
-    for i, method in enumerate(ssl_methods):
-        ax = axes[i]  # Get the specific subplot for this method
-        
-        # Positions for this method's bars
-        pos = index
-        
-        # Plot the stacked bars for this method
-        ax.bar(pos, common_bars[method], bar_width, label='Common', color='#ff9999')
-        ax.bar(pos, distinct_col2_bars[method], bar_width, bottom=common_bars[method], label='ACP-Specific', color='#99ff99')
-        ax.bar(pos, distinct_col1_bars[method], bar_width, bottom=[i+j for i,j in zip(common_bars[method], distinct_col2_bars[method])], label='SSL-Specific', color='#66b3ff')
-        
-        # Set the x-axis labels and positions
-        ax.set_xticks(index)
-        ax.set_xticklabels([f'{thr:.2f}' for thr in thresholds])
-        
-        # Remove y-axis ticks for all subplots except the first one
-        if i > 0:
-            ax.tick_params(axis='y', which='both', left=False, right=False, labelleft=False)
-        
-        # Remove the legend
-        ax.legend().set_visible(False)
-        
-        # Remove the frame
-        ax.spines['top'].set_visible(False)
-        ax.spines['right'].set_visible(False)
-        ax.spines['left'].set_visible(False)
-        ax.spines['bottom'].set_visible(True)
-        
-        # Set the y-axis limits to be the same for all subplots
-        ax.set_ylim(0, max_value)
-        
-        ax.grid(False)
-        
-        # Set the title for each subplot
-        # ax.set_title(method)
-
-    # Rotate x-axis labels for better readability
-    for ax in axes:
-        plt.sca(ax)
-        plt.xticks(rotation=0)
-
-    # Increase the space between subplots
-    plt.tight_layout(pad=0.0, w_pad=2.0)
-
-    # Save the figure with a transparent background
-    plt.savefig(save_path, transparent=True)
-
-    plt.show()
-
-
-################################################################################
-# Figure S11.                                                                  #
-################################################################################
-
-    
-def natural_sort_key(s):
-    """ Sort strings in a natural/alphanumeric way """
-    return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
-
-def generate_large_palette(num_colors):
-    """ Generate a large palette with distinct colors and shuffle them """
-    cmap = plt.get_cmap('tab20b')  # You can choose other colormaps like 'tab20', 'tab20c', etc.
-    colors = cmap(np.linspace(0, 1, num_colors))
-    np.random.shuffle(colors)  # Shuffle the colors
-    return colors
-
-def Visualize_tSNE_moa_cross_harm(df_tSNE, meta_2='', legend_2=True, s=50, fig_size=(5, 5), fig_name='tsne_plot'):
-    '''
-    This function provides a scatter plot.
-    Takes a data frame that has both meta_data and precomputed tSNE features.
-    meta_2 is the column name to color the tSNE map accordingly.
-    '''
-    # Set global font to Helvetica
-    # plt.rcParams['font.family'] = 'Helvetica'
-
-    # Create the scatter plot with legend enabled to extract handles and labels
-    fig, ax = plt.subplots(figsize=fig_size)
-
-    # Get the Seaborn "pastel" palette
-    pastel_palette = sns.color_palette("pastel")
-    
-    # Define a custom palette based on the unique values in meta_2
-    unique_values = df_tSNE[meta_2].unique()
-    Palette_2 = sns.color_palette([
-        pastel_palette[1], 
-        pastel_palette[2], 
-        pastel_palette[3], 
-        pastel_palette[4], 
-        pastel_palette[5], 
-        pastel_palette[6], 
-        pastel_palette[7],
-        '#f4c2c2', # Pastel Pink (custom)
-        '#b5c58f', # Custom pastel olive color
-        pastel_palette[8],
-        pastel_palette[9],
-        '#a1c9f4', # Pastel Blue (custom)
-        '#ffdac1' # Pastel Coral (custom)
-    ][:len(unique_values)])  # Ensure the palette has the same length as the unique values
-
-    scatter = sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend='full', palette=Palette_2, s=s, ax=ax)
-    
-    # Extract the legend handles and labels
-    handles, labels = ax.get_legend_handles_labels()
-    plt.close(fig)  # Close the figure to avoid displaying it
-
-    # Sort the handles and labels in alphabetical order
-    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: x[0])
-    labels, handles = zip(*sorted_handles_labels)
-
-    # Create the scatter plot without the legend
-    fig, ax = plt.subplots(figsize=fig_size)
-    
-    sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend=False, palette=Palette_2, s=s, ax=ax, zorder=2)
-    
-    # Remove axis names
-    ax.set_xlabel('')
-    ax.set_ylabel('')
-    
-    # Remove axis and frame
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    ax.spines['left'].set_visible(False)
-    ax.spines['bottom'].set_visible(False)
-    
-    # Ensure the axis limits are symmetric around zero and add margin
-    x_min, x_max = df_tSNE['tSNE1'].min(), df_tSNE['tSNE1'].max()
-    y_min, y_max = df_tSNE['tSNE2'].min(), df_tSNE['tSNE2'].max()
-    max_range = max(abs(x_min), abs(x_max), abs(y_min), abs(y_max))
-    margin = 0.05 * max_range  # Add 5% margin
-    ax.set_xlim(-max_range - margin, max_range + margin)
-    ax.set_ylim(-max_range - margin, max_range + margin)
-    
-    # Save the scatter plot
-    plt.tight_layout()
-    os.makedirs('illustrations/figure_S11', exist_ok=True)
-    plt.savefig(f"illustrations/figure_S11/{fig_name}.png", dpi=300, transparent=True)
-    plt.show()
-    
-  
-     # Convert labels to strings for sorting
-    labels = [str(label) for label in labels]
-    # Sort the handles and labels in natural/alphanumeric order
-    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: natural_sort_key(x[0]))
-    labels, handles = zip(*sorted_handles_labels)
-    
-    # Create a separate figure for the legend
-    if legend_2:
-        # Create a new figure for the legend
-        fig_legend, ax_legend = plt.subplots(figsize=(10, 10))
-        legend = ax_legend.legend(handles=handles, labels=labels, loc='center', markerscale=5, frameon=False, prop={'weight': 'bold'})
-        ax_legend.axis('off')
-
-        # Set Helvetica font for the legend
-        # for text in legend.get_texts():
-        #     text.set_fontname('Helvetica')
-
-        # Save the legend
-        plt.tight_layout()
-        
-        fig_legend.savefig("illustrations/figure_S11/legend.png", dpi=300, transparent=True)
-        plt.show()
-
-
-def Visualize_tSNE2_moa_cross_harm(df_tSNE, meta_2='', legend_2=True, s=50, fig_size=(5, 5), fig_name='tsne_plot'):
-    '''
-    This function provides a scatter plot.
-    Takes a data frame that has both meta_data and precomputed tSNE features.
-    meta_2 is the column name to color the tSNE map accordingly.
-    '''
-    # Set global font to Helvetica
-    # plt.rcParams['font.family'] = 'Helvetica'
-
-    # Create the scatter plot with legend enabled to extract handles and labels
-    fig, ax = plt.subplots(figsize=fig_size)
-
-    # Define a custom palette based on the unique values in meta_2
-    unique_values = df_tSNE[meta_2].unique()
-    num_unique_values = len(unique_values)
-    Palette_2 = generate_large_palette(num_unique_values)
-
-    scatter = sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend='full', palette=Palette_2, s=s, ax=ax)
-    
-    # Extract the legend handles and labels
-    handles, labels = ax.get_legend_handles_labels()
-    plt.close(fig)  # Close the figure to avoid displaying it
-
-    # Sort the handles and labels in alphabetical order
-    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: x[0])
-    labels, handles = zip(*sorted_handles_labels)
-
-    # Create the scatter plot without the legend
-    fig, ax = plt.subplots(figsize=fig_size)
-    
-    sns.scatterplot(data=df_tSNE, x="tSNE1", y="tSNE2", hue=meta_2, legend=False, palette=Palette_2, s=s, ax=ax, zorder=2)
-    
-    # Remove axis names
-    ax.set_xlabel('')
-    ax.set_ylabel('')
-    
-    # Remove axis and frame
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    ax.spines['left'].set_visible(False)
-    ax.spines['bottom'].set_visible(False)
-    
-    # Ensure the axis limits are symmetric around zero and add margin
-    x_min, x_max = df_tSNE['tSNE1'].min(), df_tSNE['tSNE1'].max()
-    y_min, y_max = df_tSNE['tSNE2'].min(), df_tSNE['tSNE2'].max()
-    max_range = max(abs(x_min), abs(x_max), abs(y_min), abs(y_max))
-    margin = 0.05 * max_range  # Add 5% margin
-    ax.set_xlim(-max_range - margin, max_range + margin)
-    ax.set_ylim(-max_range - margin, max_range + margin)
-    
-    
-    # Save the scatter plot
-    plt.tight_layout()
-    os.makedirs('illustrations/figure_S11/', exist_ok=True)
-    plt.savefig(f"illustrations/figure_S11/{fig_name}.png", dpi=300, transparent=True)
-    plt.show()
-    
-    # Convert labels to strings for sorting
-    labels = [str(label) for label in labels]
-    # Sort the handles and labels in natural/alphanumeric order
-    sorted_handles_labels = sorted(zip(labels, handles), key=lambda x: natural_sort_key(x[0]))
-    labels, handles = zip(*sorted_handles_labels)
-    
-    # Create a separate figure for the legend
-    if legend_2:
-        # Create a new figure for the legend
-        fig_legend, ax_legend = plt.subplots(figsize=(50, 50))
-        legend = ax_legend.legend(handles=handles, labels=labels, loc='center', markerscale=5, frameon=False, prop={'weight': 'bold'})
-        ax_legend.axis('off')
-
-        # Set Helvetica font for the legend
-        # for text in legend.get_texts():
-        #     text.set_fontname('Helvetica')
-
-        # Save the legend
-        plt.tight_layout()
-        fig_legend.savefig("illustrations/figure_S11/legend.png", dpi=300, transparent=True)
-        plt.show()
         
 ################################################################################
 # Figure S14.                                                                  #
