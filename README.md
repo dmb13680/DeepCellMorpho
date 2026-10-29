@@ -1,4 +1,5 @@
 # Advancing Morphological Profiling with Self-Supervised Learning: Comparative Insights into Representation Learning of Cellular Perturbations
+*Nature Methods* (2026). [🔗](https://doi.org/10.1038/s41592-026-03270-z)
 
 *Authors: Walid M. Abdelmoula, Tomé Albuquerque, Steffen Jaensch, Pushpak Pati, Michiel Van Dyck, Samantha J. Allen, Litao Zhang, Tommaso Mansi and Rui Liao*
 
@@ -124,17 +125,21 @@ If you find this work useful for your research, please cite our paper:
 
 
 ```
-@article{Abdelmoula2025deepcellmorpho,
-  author       = {Abdelmoula, Walid M. and Albuquerque, Tomé and Jaensch, Steffen and Pati, Pushpak and Van Dyck, Michiel and J. Allen, Samantha and Zhang, Litao Zhang and Mansi, Tommaso and Liao, Rui},
-  title        = {Advancing Morphological Profiling with Self-Supervised Learning: Comparative Insights into Representation Learning of Cellular Perturbations},
-  journal      = {Nature Methods},
-  year         = {2026},
-  volume       = {0000},
-  number       = {0},
-  pages        = {},
-  doi          = {},
-  url          = {},
-  issn         = {}
+@article{deepcellmorpho2026,
+  author  = {Abdelmoula, Walid M. and
+             Albuquerque, Tom{\'e} and
+             Jaensch, Steffen and
+             Pati, Pushpak and
+             Van Dyck, Michiel and
+             Allen, Samantha J. and
+             Zhang, Litao and
+             Mansi, Tommaso and
+             Liao, Rui},
+  title   = {Advancing Morphological Profiling with Self-Supervised Learning through Comparative Insights into Representation Learning of Cellular Perturbations},
+  journal = {Nature Methods},
+  year    = {2026},
+  doi     = {10.1038/s41592-026-03270-z},
+  url     = {https://doi.org/10.1038/s41592-026-03270-z}
 }
 ```
 
