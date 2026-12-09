@@ -3,7 +3,9 @@
 '''
 
 import os
-os.environ['OPENBLAS_NUM_THREADS'] = '1'
+# Default stays single-threaded BLAS (as before). To use more cores for linear algebra
+# set OPENBLAS_NUM_THREADS yourself before importing numpy / this module.
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 # =============================================================================
 # Standard library
@@ -55,7 +57,7 @@ from sklearn.metrics import (
     ConfusionMatrixDisplay,
 )
 
-from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.metrics.pairwise import cosine_similarity, pairwise_distances
 
 # =============================================================================
 # Deep Learning
@@ -2534,26 +2536,23 @@ def agg_data(df_d: pd.DataFrame, agg_cols=['well', 'field'], agg_type=['median']
     '''
     feat_names = get_feature_columns(df_d)
     meta_names = get_meta_columns(df_d)
-    
-    # Initialize an empty DataFrame for the aggregated results
-    df_agg = pd.DataFrame()
-    
+    meta_other = [col for col in meta_names if col not in agg_cols]
+
+    # Speed-up: aggregate all feature columns in one vectorised call per agg type
+    # instead of a per-column aggregation dictionary.
+    grouped = df_d.groupby(agg_cols)
+
+    feat_agg = None
     for agg_t in agg_type:
-        agg_functions = {feat: agg_t for feat in feat_names}
-        agg_functions.update({meta_col: 'first' for meta_col in meta_names})
-        
-        # Perform aggregation
-        df_temp = df_d.groupby(agg_cols, as_index=False).agg(agg_functions)
-        
-        # If df_agg is empty, initialize it with df_temp
-        if df_agg.empty:
-            df_agg = df_temp
-        else:
-            # Sum the aggregated results
-            for feat in feat_names:
-                df_agg[feat] += df_temp[feat]
-    
-    return df_agg
+        df_temp = grouped[feat_names].agg(agg_t)
+        # Sum the aggregated results when several agg types are given
+        feat_agg = df_temp if feat_agg is None else feat_agg + df_temp
+
+    meta_agg = grouped[meta_other].first()
+
+    df_agg = pd.concat([feat_agg, meta_agg], axis=1).reset_index()
+    # Same column order as the former dict-based aggregation: features, then metadata
+    return df_agg[feat_names + meta_names]
 
 """Transform observation variables by specified groups.
 References
@@ -2809,10 +2808,18 @@ def Apply_gSpherize (df_d:pd.DataFrame(), check_col='moa', control_key='DMSO', m
     SSL_corrected = sph_fited.transform(SSL_np)
     #---Return Dataframe
     df_d_tvn = pd.DataFrame(SSL_corrected, columns=feature_columns)
-    #---Populate more meta data
-    for i_col, colname in enumerate(meta_cols):
-        df_d_tvn.insert (0, colname, df_d[colname].values)
-    return df_d_tvn
+    #---Populate more meta data (one concat instead of repeated inserts; same column order)
+    return _prepend_meta_columns(df_d_tvn, df_d, meta_cols)
+
+
+def _prepend_meta_columns(df_features, df_source, meta_cols):
+    '''
+        Prepends df_source[meta_cols] to df_features in reversed order, which is the
+        column order the former loop of df.insert(0, ...) calls produced.
+    '''
+    meta_df = pd.DataFrame({col: df_source[col].values for col in reversed(meta_cols)},
+                           index=df_features.index)
+    return pd.concat([meta_df, df_features], axis=1)
 
 def plot_confusion_matrix(y_true, y_pred, classes, cmap=plt.cm.Blues, save_path='cm.svg', show_tick_labels=True):
     """
@@ -2864,24 +2871,35 @@ def Compute_NSC_KNN(df, label_col='moa', k=1, nscb=False, agg_cols = ['treatment
     
     feature_columns = get_feature_columns(df_agg)
     classes = df_agg[label_col].unique()
-    
+
     score_value, y_true, y_pred = [], [], []
     correct, total = 0, 0
 
-    for idx, row in df_agg.iterrows():
-        OneCmpd_features = row[feature_columns].values.reshape(1, -1)
-        batch_id, cmpd_name, ref_moa = row['Batch'], row['compound'], row[label_col]
-        
-        df_agg_remaining = df_agg[(df_agg['compound'] != cmpd_name) & (df_agg['Batch'] != batch_id if nscb else True)]
-        
-        if ref_moa not in df_agg_remaining[label_col].unique():
+    # Speed-up: compute all pairwise distances once instead of fitting a new
+    # KNeighborsClassifier for every row (same leave-one-compound-out logic).
+    features = df_agg[feature_columns].to_numpy(dtype=np.float64)
+    labels = df_agg[label_col].to_numpy()
+    compounds = df_agg['compound'].to_numpy()
+    batches = df_agg['Batch'].to_numpy()
+    dist = pairwise_distances(features, metric=metric)
+
+    for i in range(len(df_agg)):
+        batch_id, cmpd_name, ref_moa = batches[i], compounds[i], labels[i]
+
+        remaining = compounds != cmpd_name
+        if nscb:
+            remaining &= batches != batch_id
+
+        if not np.any(labels[remaining] == ref_moa):
             continue
-        
-        x_tr, y_tr = df_agg_remaining[feature_columns].values, df_agg_remaining[label_col].values
-        my_knn = KNeighborsClassifier(n_neighbors=k, metric=metric)
-        my_knn.fit(x_tr, y_tr)
-        pred_moa = my_knn.predict(OneCmpd_features)[0]
-        
+
+        remaining_idx = np.flatnonzero(remaining)
+        n_neighbors = min(k, len(remaining_idx))
+        nn_idx = remaining_idx[np.argsort(dist[i, remaining_idx], kind='stable')[:n_neighbors]]
+        # Majority vote; ties go to the smallest label (same as KNeighborsClassifier)
+        nn_labels, nn_counts = np.unique(labels[nn_idx], return_counts=True)
+        pred_moa = nn_labels[np.argmax(nn_counts)]
+
         y_true.append(ref_moa)
         y_pred.append(pred_moa)
         
@@ -2914,15 +2932,13 @@ def get_tSNE_SSL_bbbc021(df_d:pd.DataFrame(), meta_key='RAW_VALUE', perpltxy=30,
         SSL_Features.dropna(axis=1, inplace=True) #"columns (axis=1)
     
      
-    fit = TSNE(n_components=2,random_state=0, perplexity=perpltxy)
-    tsne_map = fit.fit_transform(SSL_Features) 
+    fit = TSNE(n_components=2,random_state=0, perplexity=perpltxy, n_jobs=-1)
+    tsne_map = fit.fit_transform(SSL_Features)
     tSNE_fram = {"tSNE1":tsne_map[:,0], "tSNE2":tsne_map[:,1]}
     df_tSNE= pd.DataFrame(tSNE_fram)
     #---build dataframe
     meta_header = [col for col in df_d.columns if meta_key not in col]
-    for i_col, colname in enumerate(meta_header):
-        df_tSNE.insert (0, colname, df_d[colname].values)
-    return df_tSNE
+    return _prepend_meta_columns(df_tSNE, df_d, meta_header)
 
 ###############################################################################################################################################################################################################################################################################################################################################################################################################
 # SUPLEMENTAR FIGURES
@@ -3985,15 +4001,13 @@ def get_tSNE_SSL(df_d:pd.DataFrame(), meta_key='RAW_VALUE', nan_axis=0):
         SSL_Features.dropna(axis=1, inplace=True) #"columns (axis=1)
     
      
-    fit = TSNE(n_components=2,random_state=0)
-    tsne_map = fit.fit_transform(SSL_Features) 
+    fit = TSNE(n_components=2,random_state=0, n_jobs=-1)
+    tsne_map = fit.fit_transform(SSL_Features)
     tSNE_fram = {"tSNE1":tsne_map[:,0], "tSNE2":tsne_map[:,1]}
     df_tSNE= pd.DataFrame(tSNE_fram)
     #---build dataframe
     meta_header = [col for col in df_d.columns if meta_key not in col]
-    for i_col, colname in enumerate(meta_header):
-        df_tSNE.insert (0, colname, df_d[colname].values)
-    return df_tSNE
+    return _prepend_meta_columns(df_tSNE, df_d, meta_header)
 
 def get_feature_columns(df_d, key_v ='RAW_VALUE'):
     '''
