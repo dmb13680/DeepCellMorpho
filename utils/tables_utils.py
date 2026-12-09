@@ -134,11 +134,9 @@ def graph_connectivity(X, labels, k=15):
     # Remove the first column because it is the point itself
     indices = indices[:, 1:]
     
-    # Compute the connectivity score
-    connectivity = 0
-    for i in range(n_samples):
-        neighbor_labels = labels[indices[i]]
-        connectivity += np.sum(neighbor_labels == labels[i])
+    # Compute the connectivity score (vectorised)
+    labels = np.asarray(labels)
+    connectivity = int(np.sum(labels[indices] == labels[:, None]))
     
     # Normalize the connectivity score
     max_connectivity = k * n_samples

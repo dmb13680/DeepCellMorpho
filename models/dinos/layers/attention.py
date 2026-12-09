@@ -12,9 +12,12 @@ import logging
 
 from torch import Tensor
 from torch import nn
+import torch.nn.functional as F
 
 
 logger = logging.getLogger("dinov2")
+
+_SDPA_AVAILABLE = hasattr(F, "scaled_dot_product_attention")
 
 
 try:
@@ -49,6 +52,19 @@ class Attention(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         B, N, C = x.shape
         qkv = self.qkv(x).reshape(B, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+
+        if _SDPA_AVAILABLE:
+            # Fused attention kernel (PyTorch >= 2.0): faster and needs far less memory
+            # than materialising the full N x N attention matrix. Default scale is
+            # head_dim ** -0.5, identical to self.scale.
+            q, k, v = qkv[0], qkv[1], qkv[2]
+            x = F.scaled_dot_product_attention(
+                q, k, v, dropout_p=self.attn_drop.p if self.training else 0.0
+            )
+            x = x.transpose(1, 2).reshape(B, N, C)
+            x = self.proj(x)
+            x = self.proj_drop(x)
+            return x
 
         q, k, v = qkv[0] * self.scale, qkv[1], qkv[2]
         attn = q @ k.transpose(-2, -1)

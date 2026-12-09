@@ -110,6 +110,17 @@ For model inference, an example notebook is provided in `/deepcellmorpho/models/
 ### 2.5. JUMP-CP-Target-2 Embeddings
 Precomputed JUMP-CP-Target-2 embeddings (and also entire source 6) are available for download and can be found in the `/deepcellmorpho/embeddings/` directory. These embeddings are generated using our four SSL models. These embeddings serve as compact, information‑rich descriptors of cellular morphology, enabling different downstream tasks. The metada files used for pre-training and testing of our models are also provided in `/deepcellmorpho/embeddings/metadata/` directory.
 
+### 2.6. Performance
+
+This fork speeds up the evaluation helpers and the inference code without changing any result. Examples: `Compute_NSC_KNN` runs about 20–50× faster, and the DINO/DINOv2 attention about 2× faster with PyTorch ≥ 2.0. Each optimised function is checked against the original implementation:
+
+```
+pytest tests/test_speedups.py -q
+python scripts/benchmarks/benchmark_speed.py
+```
+
+Details, benchmark numbers and a few observations about the original code are in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+
 ## 3. License
 
 Please note that different components of this project are distributed under different licensing terms.
